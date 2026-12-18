@@ -969,4 +969,3 @@ def _create_a4_document(report_html: str) -> QTextDocument:
     document.setHtml(report_html)
     return document
 
-

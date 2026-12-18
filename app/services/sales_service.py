@@ -18,11 +18,12 @@ PAYMENT_RATE_COLUMNS = {
 
 @dataclass
 class CartItem:
-    product_id: int
+    product_id: int | None
     name: str
     qty: float
     unit_price: float
     unit_cost: float
+    item_type: str = "PRODUCT"
 
 
 @dataclass
@@ -51,6 +52,8 @@ class SalesService:
     def _validate_stock(self, items: list[CartItem], conn=None) -> None:
         totals: dict[int, float] = {}
         for item in items:
+            if item.product_id is None:
+                continue
             totals[item.product_id] = totals.get(item.product_id, 0.0) + item.qty
         for product_id, qty in totals.items():
             query = "SELECT name, stock_qty FROM products WHERE id = ?"
@@ -113,6 +116,7 @@ class SalesService:
                 {
                     "product_id": item.product_id,
                     "name": item.name,
+                    "item_type": item.item_type,
                     "qty": item.qty,
                     "unit_price": item.unit_price,
                     "unit_cost": item.unit_cost,
@@ -177,6 +181,7 @@ class SalesService:
                     CartItem(
                         product_id=i["product_id"], name="", qty=float(i["qty"]),
                         unit_price=float(i["unit_price"]), unit_cost=float(i["unit_cost"]),
+                        item_type=str(i.get("item_type") or "PRODUCT"),
                     )
                     for i in preview["items"]
                 ],
@@ -208,12 +213,15 @@ class SalesService:
                 conn.execute(
                     """
                     INSERT INTO sale_items(
-                        sale_id, product_id, qty, unit_cost, unit_price, line_discount, line_total, line_profit
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        sale_id, product_id, item_type, description, qty, unit_cost,
+                        unit_price, line_discount, line_total, line_profit
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         sale_id,
                         item["product_id"],
+                        item["item_type"],
+                        item["name"],
                         item["qty"],
                         item["unit_cost"],
                         item["unit_price"],
@@ -223,10 +231,11 @@ class SalesService:
                     ),
                 )
 
-                conn.execute(
-                    "UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?",
-                    (item["qty"], item["product_id"]),
-                )
+                if item["product_id"] is not None:
+                    conn.execute(
+                        "UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?",
+                        (item["qty"], item["product_id"]),
+                    )
 
             for p in preview["payments"]:
                 conn.execute(

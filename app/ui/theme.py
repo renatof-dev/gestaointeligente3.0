@@ -1153,6 +1153,17 @@ QWidget#ManagementPage QTableWidget::item,
 QWidget#ManagementPage QTableView::item {
     padding: 8px 9px;
     border-bottom: 1px solid #edf2f8;
+    outline: none;
+}
+
+QWidget#ManagementPage QTableWidget::item:focus,
+QWidget#ManagementPage QTableWidget::item:selected:active,
+QWidget#ManagementPage QTableWidget::item:selected:!active,
+QWidget#ManagementPage QTableView::item:focus,
+QWidget#ManagementPage QTableView::item:selected:active,
+QWidget#ManagementPage QTableView::item:selected:!active {
+    border: none;
+    outline: none;
 }
 
 QWidget#ManagementPage QHeaderView::section {
@@ -2403,6 +2414,124 @@ QWidget#ManagementPage QTableWidget#ProductsTable QHeaderView::section {
     padding: 10px 7px;
     font-size: 10px;
     font-weight: 800;
+}
+
+QWidget#ManagementPage QTableWidget#ServiceOrdersTable {
+    background: #ffffff;
+    alternate-background-color: #f8fafc;
+    border: 1px solid #e4eaf2;
+    border-radius: 12px;
+    selection-background-color: #eeecff;
+    selection-color: #1e293b;
+}
+
+QWidget#ManagementPage QTableWidget#ServiceOrdersTable::item {
+    padding: 8px 10px;
+    border-bottom: 1px solid #edf1f6;
+}
+
+QWidget#ManagementPage QTableWidget#ServiceOrdersTable::item:selected {
+    background: #eeecff;
+    color: #1e293b;
+    outline: none;
+}
+
+QWidget#ManagementPage QTableWidget#ServiceOrdersTable QHeaderView::section {
+    background: #f6f8fb;
+    color: #64748b;
+    border: none;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 11px 10px;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+QWidget#ManagementPage QLabel#ServiceOrderStatus {
+    border-radius: 12px;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+QWidget#ManagementPage QLabel#ServiceOrderStatus[status="ORCAMENTO"] {
+    background: #f1f5f9;
+    color: #475569;
+}
+
+QWidget#ManagementPage QLabel#ServiceOrderStatus[status="APROVADO"] {
+    background: #e0f2fe;
+    color: #0369a1;
+}
+
+QWidget#ManagementPage QLabel#ServiceOrderStatus[status="EM_REPARO"] {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+QWidget#ManagementPage QLabel#ServiceOrderStatus[status="AGUARDANDO_PECA"] {
+    background: #ffedd5;
+    color: #9a3412;
+}
+
+QWidget#ManagementPage QLabel#ServiceOrderStatus[status="PRONTO"] {
+    background: #dcfce7;
+    color: #166534;
+}
+
+QWidget#ManagementPage QLabel#ServiceOrderStatus[status="ENTREGUE"] {
+    background: #e0e7ff;
+    color: #3730a3;
+}
+
+QWidget#ManagementPage QLabel#ServiceOrderStatus[status="CANCELADO"] {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+QWidget#ManagementPage QToolButton#ServiceOrderActionsButton {
+    background: #eef2ff;
+    color: #4f46e5;
+    border: 1px solid #c7d2fe;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+QWidget#ManagementPage QToolButton#ServiceOrderActionsButton:hover {
+    background: #e0e7ff;
+    border-color: #a5b4fc;
+}
+
+QWidget#ManagementPage QFrame#ServiceOrderQuickFilters {
+    background: transparent;
+}
+
+QWidget#ManagementPage QPushButton#ServiceOrderQuickFilter {
+    background: #ffffff;
+    color: #475569;
+    border: 1px solid #dbe3ee;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QWidget#ManagementPage QPushButton#ServiceOrderQuickFilter:hover {
+    background: #f8fafc;
+    color: #334155;
+}
+
+QWidget#ManagementPage QPushButton#ServiceOrderQuickFilter:checked {
+    background: #eef2ff;
+    color: #4338ca;
+    border-color: #c7d2fe;
+}
+
+QWidget#ManagementPage QLabel#ServiceOrderResultCount {
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 700;
 }
 
 QWidget#ManagementPage QWidget#ProductIdentity,

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+import re
 import threading
 import time
 from typing import Callable
@@ -14,8 +15,31 @@ try:
 except Exception:  # pragma: no cover
     qrcode = None
 
-from PySide6.QtCore import QDate, QEvent, QMargins, QObject, QPointF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QCursor, QFont, QIcon, QPainter, QPalette, QPen, QPixmap, QTextCharFormat
+from PySide6.QtCore import (
+    QDate,
+    QEvent,
+    QItemSelectionModel,
+    QMargins,
+    QModelIndex,
+    QObject,
+    QPointF,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QCursor,
+    QFont,
+    QIcon,
+    QPainter,
+    QPalette,
+    QPen,
+    QPixmap,
+    QTextCharFormat,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -43,6 +67,9 @@ from PySide6.QtWidgets import (
     QPushButton,
     QProgressDialog,
     QScrollArea,
+    QStyle,
+    QStyleOptionViewItem,
+    QStyledItemDelegate,
     QSpinBox,
     QStackedWidget,
     QTableWidget,
@@ -82,6 +109,7 @@ from app.services.product_lookup_service import lookup_product_by_barcode
 from app.services.printer_service import PrinterService, normalize_receipt_text
 from app.services.sales_service import CartItem, PaymentPart, SalesService
 from app.services.update_service import UpdateInfo, check_for_update, download_update, launch_update_and_exit
+from app.ui.service_order_page import ServiceOrderPage
 
 
 def _vector_icon(kind: str, color: str, size: int = 64) -> QIcon:
@@ -126,9 +154,9 @@ def _vector_icon(kind: str, color: str, size: int = 64) -> QIcon:
 
 
 ROLE_MENUS = {
-    "MASTER": ["Dashboard", "PDV", "Produtos", "Clientes", "Fornecedores", "Whatsapp", "Fluxo de Caixa", "Configuracoes", "Usuarios"],
-    "OPERADOR": ["PDV", "Produtos", "Clientes", "Whatsapp"],
-    "CAIXA": ["PDV", "Produtos", "Clientes"],
+    "MASTER": ["Dashboard", "PDV", "Assistência", "Produtos", "Clientes", "Fornecedores", "Whatsapp", "Fluxo de Caixa", "Configuracoes", "Usuarios"],
+    "OPERADOR": ["PDV", "Assistência", "Produtos", "Clientes", "Whatsapp"],
+    "CAIXA": ["PDV", "Assistência", "Produtos", "Clientes"],
 }
 
 
@@ -507,6 +535,7 @@ class MainWindow(QMainWindow):
         self.pages: dict[str, QWidget] = {
             "Dashboard": DashboardPage(self.db, self.current_user),
             "PDV": PdvPage(self.db, self.current_user, self.sales_service),
+            "Assistência": ServiceOrderPage(self.db, self.current_user, self.sales_service),
             "Produtos": ProductsPage(self.db, self.current_user),
             "Clientes": ClientsPage(self.db),
             "Fornecedores": SuppliersPage(self.db),
@@ -665,6 +694,24 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
+def _normalize_pix_key(key: str) -> str:
+    normalized = "".join(str(key or "").split())
+    if not normalized:
+        return ""
+
+    if "@" in normalized:
+        return normalized.lower()
+
+    digits = re.sub(r"\D", "", normalized)
+    if normalized.startswith("+") and digits:
+        return f"+{digits}"
+    if len(digits) in (11, 14) and digits.isdigit():
+        return digits
+    if len(digits) in (12, 13) and digits.startswith("55"):
+        return f"+{digits}"
+    return normalized
+
+
 def _build_pix_payload(key: str, amount: float, merchant: str, city: str = "BRASIL") -> str:
     def tlv(tag: str, value: str) -> str:
         return f"{tag}{len(value):02d}{value}"
@@ -675,7 +722,7 @@ def _build_pix_payload(key: str, amount: float, merchant: str, city: str = "BRAS
         ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
         return (ascii_text.strip().upper() or "NA")[:size]
 
-    account = tlv("00", "br.gov.bcb.pix") + tlv("01", key)
+    account = tlv("00", "br.gov.bcb.pix") + tlv("01", _normalize_pix_key(key))
     payload = tlv("00", "01") + tlv("26", account) + tlv("52", "0000") + tlv("53", "986")
     if amount > 0:
         payload += tlv("54", f"{amount:.2f}")
@@ -687,6 +734,59 @@ def _build_pix_payload(key: str, amount: float, merchant: str, city: str = "BRAS
         for _ in range(8):
             crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
     return payload + f"{crc:04X}"
+
+
+def show_pix_qr_dialog(parent: QWidget, db: Database, amount: float) -> bool:
+    company = db.fetch_one("SELECT pix_key, fantasy_name FROM company_config WHERE id = 1")
+    key = ((company["pix_key"] if company else "") or "").strip()
+
+    dlg = QDialog(parent)
+    dlg.setWindowTitle("Recebimento PIX")
+    layout = QVBoxLayout(dlg)
+
+    if not key:
+        warn = QLabel("Chave PIX não cadastrada em Configurações. Confirme o recebimento manualmente.")
+        warn.setWordWrap(True)
+        layout.addWidget(warn)
+    else:
+        layout.addWidget(QLabel(f"Chave PIX: {key}"))
+        if amount > 0:
+            layout.addWidget(QLabel(f"Valor: {fmt_money(amount)}"))
+        if qrcode:
+            try:
+                name = (company["fantasy_name"] if company else "") or "LOJA"
+                payload = _build_pix_payload(key, float(amount), name)
+                img = qrcode.make(payload)
+                from io import BytesIO
+
+                buf = BytesIO()
+                img.save(buf, format="PNG")
+                pix = QPixmap()
+                pix.loadFromData(buf.getvalue(), "PNG")
+                lbl = QLabel()
+                lbl.setPixmap(
+                    pix.scaled(
+                        250,
+                        250,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                )
+                lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                layout.addWidget(lbl)
+            except Exception as exc:
+                layout.addWidget(QLabel(f"Não foi possível gerar o QR Code: {exc}"))
+        else:
+            layout.addWidget(QLabel("Módulo qrcode não instalado. Instale dependências."))
+
+    btns = QDialogButtonBox()
+    btn_confirm = btns.addButton("CONFIRMAR RECEBIMENTO", QDialogButtonBox.ButtonRole.AcceptRole)
+    btn_cancel = btns.addButton("CANCELAR", QDialogButtonBox.ButtonRole.RejectRole)
+    btn_confirm.clicked.connect(dlg.accept)
+    btn_cancel.clicked.connect(dlg.reject)
+    layout.addWidget(btns)
+
+    return dlg.exec() == QDialog.DialogCode.Accepted
 
 class BasePage(QWidget):
     def _title(self, text: str, subtitle: str = "") -> QWidget:
@@ -824,16 +924,19 @@ class DashboardPage(BasePage):
         self.kpi_fees_title, self.lbl_fees, self.lbl_fees_delta, card_fees = self._make_kpi_card("TAXAS PAGAS", "fees", "🧾")
         self.kpi_count_title, self.lbl_count, self.lbl_count_delta, card_count = self._make_kpi_card("TOTAL VENDAS", "count", "🛒")
         self.kpi_count_title, self.lbl_count, self.lbl_count_delta, card_count = self._make_kpi_card("TOTAL VENDAS", "count", "🛒")
+        self.kpi_labor_title, self.lbl_labor, self.lbl_labor_delta, card_labor = self._make_kpi_card("MAO DE OBRA", "profit", "🔧")
         self.kpi_cancel_title, self.lbl_cancelled, self.lbl_cancelled_delta, card_cancel = self._make_kpi_card("PEDIDOS CANCELADOS", "cancel", "🚫")
         card_sales.setProperty("metric", "sales")
         card_profit.setProperty("metric", "profit")
         card_fees.setProperty("metric", "fees")
         card_count.setProperty("metric", "count")
+        card_labor.setProperty("metric", "profit")
         card_cancel.setProperty("metric", "cancel")
         kpi_row.addWidget(card_sales)
         kpi_row.addWidget(card_profit)
         kpi_row.addWidget(card_fees)
         kpi_row.addWidget(card_count)
+        kpi_row.addWidget(card_labor)
         kpi_row.addWidget(card_cancel)
         root.addLayout(kpi_row)
 
@@ -1015,6 +1118,22 @@ class DashboardPage(BasePage):
         self.lbl_fees.setText(fmt_money(summary["fees"]))
         self.lbl_profit.setText(fmt_money(summary["profit"]))
         self.lbl_count.setText(str(summary["qtd"]))
+
+        labor = self.db.fetch_one(
+            """
+            SELECT
+                COALESCE(SUM(si.line_total),0) revenue,
+                COALESCE(SUM(si.line_profit),0) profit
+            FROM sale_items si
+            JOIN sales s ON s.id = si.sale_id
+            WHERE DATE(s.created_at) BETWEEN ? AND ?
+              AND s.status <> 'CANCELADA'
+              AND si.item_type = 'LABOR'
+            """,
+            (start, end),
+        )
+        self.lbl_labor.setText(fmt_money(labor["revenue"] if labor else 0))
+        self.lbl_labor_delta.setText(f"Lucro {fmt_money(labor['profit'] if labor else 0)}")
 
         net = float(summary["net"] or 0.0)
         profit = float(summary["profit"] or 0.0)
@@ -2783,51 +2902,9 @@ class PdvPage(BasePage):
         self.update_totals()
 
     def _show_pix_qr_dialog(self, amount: float | None = None) -> bool:
-        company = self.db.fetch_one("SELECT pix_key, fantasy_name FROM company_config WHERE id = 1")
-        key = ((company["pix_key"] if company else "") or "").strip()
         if amount is None or isinstance(amount, bool):
             amount = self._sale_totals()[1] if self.cart else 0.0
-
-        dlg = QDialog(self)
-        dlg.setWindowTitle("Recebimento PIX")
-        layout = QVBoxLayout(dlg)
-
-        if not key:
-            warn = QLabel("Chave PIX não cadastrada em Configurações. Confirme o recebimento manualmente.")
-            warn.setWordWrap(True)
-            layout.addWidget(warn)
-        else:
-            layout.addWidget(QLabel(f"Chave PIX: {key}"))
-            if amount > 0:
-                layout.addWidget(QLabel(f"Valor: {fmt_money(amount)}"))
-            if qrcode:
-                try:
-                    name = (company["fantasy_name"] if company else "") or "LOJA"
-                    payload = _build_pix_payload(key, float(amount), name)
-                    img = qrcode.make(payload)
-                    from io import BytesIO
-
-                    buf = BytesIO()
-                    img.save(buf, format="PNG")
-                    pix = QPixmap()
-                    pix.loadFromData(buf.getvalue(), "PNG")
-                    lbl = QLabel()
-                    lbl.setPixmap(pix.scaled(250, 250, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
-                    lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                    layout.addWidget(lbl)
-                except Exception as exc:
-                    layout.addWidget(QLabel(f"Não foi possível gerar o QR Code: {exc}"))
-            else:
-                layout.addWidget(QLabel("Módulo qrcode não instalado. Instale dependências."))
-
-        btns = QDialogButtonBox()
-        btn_confirm = btns.addButton("CONFIRMAR RECEBIMENTO", QDialogButtonBox.ButtonRole.AcceptRole)
-        btn_cancel = btns.addButton("CANCELAR", QDialogButtonBox.ButtonRole.RejectRole)
-        btn_confirm.clicked.connect(dlg.accept)
-        btn_cancel.clicked.connect(dlg.reject)
-        layout.addWidget(btns)
-
-        return dlg.exec() == QDialog.DialogCode.Accepted
+        return show_pix_qr_dialog(self, self.db, amount)
     def change_qty(self, delta: int) -> None:
         row = self.selected_cart_index
         if row is None or row < 0 or row >= len(self.cart):
@@ -5110,7 +5187,7 @@ class SettingsPage(BasePage):
         self.settings_menu = QListWidget()
         self.settings_menu.setObjectName("SettingsMenu")
         self.settings_menu.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        for label in ("Empresa", "Impressão", "Backups", "Taxas da Maquininha"):
+        for label in ("Empresa", "Impressão", "Backups", "Taxas da Maquininha", "Atualizações"):
             self.settings_menu.addItem(QListWidgetItem(label))
         sidebar_layout.addWidget(self.settings_menu)
         body.addWidget(sidebar)
@@ -5233,6 +5310,43 @@ class SettingsPage(BasePage):
         rates_page["layout"].addStretch(1)
         self.settings_stack.addWidget(rates_page["page"])
 
+        update_page = self._settings_section("Atualizações", "Verifique se há uma versão mais nova do sistema e atualize com um clique.")
+        u_layout = QVBoxLayout()
+        u_layout.setSpacing(12)
+        version_row = QHBoxLayout()
+        version_row.setSpacing(8)
+        version_lbl = QLabel(f"Versão instalada: <b>{APP_VERSION}</b>")
+        version_lbl.setObjectName("SettingsSectionDescription")
+        version_row.addWidget(version_lbl)
+        version_row.addStretch(1)
+        u_layout.addLayout(version_row)
+
+        self.update_status_lbl = QLabel("Clique no botão abaixo para verificar se há atualizações.")
+        self.update_status_lbl.setObjectName("SettingsSectionDescription")
+        self.update_status_lbl.setWordWrap(True)
+        u_layout.addWidget(self.update_status_lbl)
+
+        self.btn_check_update = QPushButton("Verificar atualizações")
+        self.btn_check_update.setObjectName("SecondaryButton")
+        self.btn_check_update.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_check_update.clicked.connect(self.check_updates_manually)
+        update_actions = QHBoxLayout()
+        update_actions.addWidget(self.btn_check_update)
+        update_actions.addStretch(1)
+        u_layout.addLayout(update_actions)
+
+        update_hint = QLabel(
+            "O sistema também verifica automaticamente ao abrir. Seus dados (vendas, produtos, "
+            "clientes e configurações) são sempre mantidos durante a atualização."
+        )
+        update_hint.setObjectName("SettingsSectionDescription")
+        update_hint.setWordWrap(True)
+        u_layout.addSpacing(8)
+        u_layout.addWidget(update_hint)
+        u_layout.addStretch(1)
+        update_page["layout"].addLayout(u_layout)
+        self.settings_stack.addWidget(update_page["page"])
+
         self.settings_menu.currentRowChanged.connect(self.settings_stack.setCurrentIndex)
         self.settings_menu.setCurrentRow(0)
 
@@ -5309,7 +5423,7 @@ class SettingsPage(BasePage):
                 self.ed_phone.text().strip(),
                 self.ed_email.text().strip(),
                 self.ed_logo.text().strip(),
-                self.ed_pix.text().strip(),
+                _normalize_pix_key(self.ed_pix.text()),
             ),
         )
         self.db.execute(
@@ -5331,6 +5445,38 @@ class SettingsPage(BasePage):
             QMessageBox.warning(self, "Backup", f"N?o foi poss?vel gerar o backup: {exc}")
             return
         QMessageBox.information(self, "Backup", f"Backup gerado em:\n{file}")
+
+    def check_updates_manually(self) -> None:
+        """Verifica atualizacoes sob demanda (botao em Configuracoes > Atualizacoes)."""
+        self.btn_check_update.setEnabled(False)
+        self.update_status_lbl.setText("Verificando atualizações...")
+
+        def work() -> None:
+            try:
+                info = check_for_update()
+            except Exception as exc:
+                info = None
+                log_error("Falha ao verificar atualizacoes", exc)
+            QTimer.singleShot(0, lambda: self._on_manual_update_result(info))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_manual_update_result(self, info) -> None:
+        self.btn_check_update.setEnabled(True)
+        if info is None:
+            self.update_status_lbl.setText(f"Você já está na versão mais recente (v{APP_VERSION}). ✅")
+            return
+        self.update_status_lbl.setText(f"Nova versão disponível: v{info.version}")
+        main_window = self.window()
+        prompt = getattr(main_window, "_prompt_update", None)
+        if callable(prompt):
+            prompt(info)
+        else:
+            QMessageBox.information(
+                self,
+                "Atualização",
+                f"Nova versão disponível: v{info.version}.\nReinicie o sistema para atualizar.",
+            )
 
     def restore_backup(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -5769,9 +5915,39 @@ def fill_table(table: QTableWidget, rows: list[list]) -> None:
 def apply_table_preset(table: QTableWidget) -> None:
     table.setAlternatingRowColors(True)
     table.setShowGrid(False)
+    table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     table.verticalHeader().setVisible(False)
     table.horizontalHeader().setStretchLastSection(True)
     table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+
+    def clear_current_index() -> None:
+        table.selectionModel().setCurrentIndex(
+            QModelIndex(),
+            QItemSelectionModel.SelectionFlag.NoUpdate,
+        )
+
+    table.selectionModel().currentChanged.connect(
+        lambda _current, _previous: clear_current_index()
+    )
+    table.setItemDelegate(_NoFocusDelegate(table))
+
+
+class _NoFocusDelegate(QStyledItemDelegate):
+    def initStyleOption(
+        self,
+        option: QStyleOptionViewItem,
+        index,
+    ) -> None:
+        super().initStyleOption(option, index)
+        option.state &= ~QStyle.StateFlag.State_HasFocus
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index,
+    ) -> None:
+        super().paint(painter, option, index)
 
 
 def fmt_money(value: float) -> str:

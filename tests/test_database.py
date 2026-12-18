@@ -36,3 +36,37 @@ def test_indices_sao_criados_em_banco_existente(tmp_path):
     with db.connect() as conn:
         indexes = {r[1] for r in conn.execute("SELECT type, name FROM sqlite_master WHERE type='index'")}
     assert EXPECTED_INDEXES <= indexes
+
+
+def test_migracao_sale_items_permite_mao_de_obra(tmp_path):
+    from app.database import Database
+
+    db_file = tmp_path / "migracao.db"
+    db = Database(str(db_file))
+    with db.connect() as conn:
+        conn.execute("DROP TABLE sale_items")
+        conn.execute(
+            """
+            CREATE TABLE sale_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sale_id INTEGER NOT NULL,
+                product_id INTEGER NOT NULL,
+                qty REAL NOT NULL,
+                unit_cost REAL NOT NULL,
+                unit_price REAL NOT NULL,
+                line_discount REAL NOT NULL,
+                line_total REAL NOT NULL,
+                line_profit REAL NOT NULL,
+                FOREIGN KEY(sale_id) REFERENCES sales(id) ON DELETE CASCADE,
+                FOREIGN KEY(product_id) REFERENCES products(id)
+            )
+            """
+        )
+
+    Database(str(db_file))
+    migrated = Database(str(db_file))
+    with migrated.connect() as conn:
+        columns = {row["name"]: row for row in conn.execute("PRAGMA table_info(sale_items)")}
+
+    assert columns["item_type"]["notnull"] == 1
+    assert columns["product_id"]["notnull"] == 0

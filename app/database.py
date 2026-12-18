@@ -128,7 +128,9 @@ class Database:
                 CREATE TABLE IF NOT EXISTS sale_items (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     sale_id INTEGER NOT NULL,
-                    product_id INTEGER NOT NULL,
+                    product_id INTEGER,
+                    item_type TEXT NOT NULL DEFAULT 'PRODUCT',
+                    description TEXT,
                     qty REAL NOT NULL,
                     unit_cost REAL NOT NULL,
                     unit_price REAL NOT NULL,
@@ -137,6 +139,68 @@ class Database:
                     line_profit REAL NOT NULL,
                     FOREIGN KEY(sale_id) REFERENCES sales(id) ON DELETE CASCADE,
                     FOREIGN KEY(product_id) REFERENCES products(id)
+                );
+
+                CREATE TABLE IF NOT EXISTS service_orders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    number TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    client_id INTEGER,
+                    user_id INTEGER NOT NULL,
+                    technician_id INTEGER,
+                    status TEXT NOT NULL DEFAULT 'ORCAMENTO',
+                    brand TEXT,
+                    model TEXT,
+                    color TEXT,
+                    imei TEXT,
+                    device_condition TEXT,
+                    received_items TEXT,
+                    problem_reported TEXT,
+                    requested_service TEXT,
+                    observations TEXT,
+                    estimated_total REAL NOT NULL DEFAULT 0,
+                    discount_total REAL NOT NULL DEFAULT 0,
+                    total REAL NOT NULL DEFAULT 0,
+                    warranty_days INTEGER NOT NULL DEFAULT 90,
+                    expected_date TEXT,
+                    approved_at TEXT,
+                    completed_at TEXT,
+                    delivered_at TEXT,
+                    sale_id INTEGER,
+                    signed_at TEXT,
+                    signed_by TEXT,
+                    FOREIGN KEY(client_id) REFERENCES clients(id),
+                    FOREIGN KEY(user_id) REFERENCES users(id),
+                    FOREIGN KEY(technician_id) REFERENCES users(id),
+                    FOREIGN KEY(sale_id) REFERENCES sales(id)
+                );
+
+                CREATE TABLE IF NOT EXISTS service_order_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    service_order_id INTEGER NOT NULL,
+                    item_type TEXT NOT NULL CHECK(item_type IN ('PECA', 'MAO_OBRA', 'OUTRO')),
+                    product_id INTEGER,
+                    description TEXT NOT NULL,
+                    qty REAL NOT NULL,
+                    unit_cost REAL NOT NULL DEFAULT 0,
+                    unit_price REAL NOT NULL,
+                    line_total REAL NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(service_order_id) REFERENCES service_orders(id) ON DELETE CASCADE,
+                    FOREIGN KEY(product_id) REFERENCES products(id)
+                );
+
+                CREATE TABLE IF NOT EXISTS service_order_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    service_order_id INTEGER NOT NULL,
+                    from_status TEXT,
+                    to_status TEXT NOT NULL,
+                    user_id INTEGER,
+                    created_at TEXT NOT NULL,
+                    observation TEXT,
+                    FOREIGN KEY(service_order_id) REFERENCES service_orders(id) ON DELETE CASCADE,
+                    FOREIGN KEY(user_id) REFERENCES users(id)
                 );
 
                 CREATE TABLE IF NOT EXISTS sale_payments (
@@ -178,6 +242,74 @@ class Database:
             if "cancel_reason" not in sale_columns:
                 conn.execute("ALTER TABLE sales ADD COLUMN cancel_reason TEXT")
 
+            sale_item_columns = {
+                row["name"]: row
+                for row in conn.execute("PRAGMA table_info(sale_items)")
+            }
+            if (
+                "item_type" not in sale_item_columns
+                or "description" not in sale_item_columns
+                or int(sale_item_columns["product_id"]["notnull"] or 0) == 1
+            ):
+                conn.executescript(
+                    """
+                    DROP TABLE IF EXISTS sale_items_v2;
+                    CREATE TABLE sale_items_v2 (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        sale_id INTEGER NOT NULL,
+                        product_id INTEGER,
+                        item_type TEXT NOT NULL DEFAULT 'PRODUCT',
+                        description TEXT,
+                        qty REAL NOT NULL,
+                        unit_cost REAL NOT NULL,
+                        unit_price REAL NOT NULL,
+                        line_discount REAL NOT NULL,
+                        line_total REAL NOT NULL,
+                        line_profit REAL NOT NULL,
+                        FOREIGN KEY(sale_id) REFERENCES sales(id) ON DELETE CASCADE,
+                        FOREIGN KEY(product_id) REFERENCES products(id)
+                    );
+                    """
+                )
+                if "item_type" in sale_item_columns:
+                    conn.execute(
+                        """
+                        INSERT INTO sale_items_v2(
+                            id, sale_id, product_id, item_type, description, qty,
+                            unit_cost, unit_price, line_discount, line_total, line_profit
+                        )
+                        SELECT
+                            id, sale_id, product_id,
+                            COALESCE(item_type, 'PRODUCT'),
+                            description,
+                            qty, unit_cost, unit_price, line_discount, line_total, line_profit
+                        FROM sale_items
+                        """
+                    )
+                else:
+                    conn.execute(
+                        """
+                        INSERT INTO sale_items_v2(
+                            id, sale_id, product_id, item_type, description, qty,
+                            unit_cost, unit_price, line_discount, line_total, line_profit
+                        )
+                        SELECT
+                            si.id, si.sale_id, si.product_id, 'PRODUCT',
+                            p.name,
+                            si.qty, si.unit_cost, si.unit_price,
+                            si.line_discount, si.line_total, si.line_profit
+                        FROM sale_items si
+                        LEFT JOIN products p ON p.id = si.product_id
+                        """
+                    )
+                conn.executescript(
+                    """
+                    ALTER TABLE sale_items RENAME TO sale_items_legacy;
+                    ALTER TABLE sale_items_v2 RENAME TO sale_items;
+                    DROP TABLE sale_items_legacy;
+                    """
+                )
+
             # Indices para manter consultas rapidas conforme o volume de dados cresce.
             conn.executescript(
                 """
@@ -191,6 +323,11 @@ class Database:
                 CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
                 CREATE INDEX IF NOT EXISTS idx_sale_items_product ON sale_items(product_id);
                 CREATE INDEX IF NOT EXISTS idx_sale_payments_sale ON sale_payments(sale_id);
+                CREATE INDEX IF NOT EXISTS idx_service_orders_status ON service_orders(status);
+                CREATE INDEX IF NOT EXISTS idx_service_orders_client ON service_orders(client_id);
+                CREATE INDEX IF NOT EXISTS idx_service_orders_created ON service_orders(created_at);
+                CREATE INDEX IF NOT EXISTS idx_service_order_items_order ON service_order_items(service_order_id);
+                CREATE INDEX IF NOT EXISTS idx_service_order_events_order ON service_order_events(service_order_id);
                 CREATE INDEX IF NOT EXISTS idx_cashflow_date ON cashflow_entries(entry_date);
                 CREATE INDEX IF NOT EXISTS idx_cashflow_sale ON cashflow_entries(reference_sale_id);
                 CREATE INDEX IF NOT EXISTS idx_clients_name ON clients(name);
@@ -249,6 +386,9 @@ class Database:
         with self.connect() as conn:
             conn.execute("PRAGMA foreign_keys = OFF")
             for table in (
+                "service_order_events",
+                "service_order_items",
+                "service_orders",
                 "cashflow_entries",
                 "sale_payments",
                 "sale_items",
@@ -264,7 +404,8 @@ class Database:
                 conn.execute(f"DELETE FROM {table}")
             conn.execute(
                 "DELETE FROM sqlite_sequence WHERE name IN "
-                "('cashflow_entries','sale_payments','sale_items','sales','products','clients','suppliers','users')"
+                "('service_order_events','service_order_items','service_orders','cashflow_entries',"
+                "'sale_payments','sale_items','sales','products','clients','suppliers','users')"
             )
             now = datetime.now().isoformat(timespec="seconds")
             conn.execute(

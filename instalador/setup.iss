@@ -1,5 +1,5 @@
-﻿; Instalador - Gestão Inteligente 3.0
-#define AppName "Gestão Inteligente 3.0"
+﻿; Instalador - Gestão Inteligente 4.0
+#define AppName "Gestão Inteligente 4.0"
 #define AppVersion "4.0.0"
 #define AppExe "GestaoInteligente.exe"
 
@@ -9,7 +9,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Gestão Inteligente
-DefaultDirName={autopf}\Gestao Inteligente 3.0
+DefaultDirName={autopf}\Gestao Inteligente 4.0
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir=.

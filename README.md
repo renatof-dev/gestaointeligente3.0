@@ -1,4 +1,4 @@
-# Gestao Inteligente 3.0
+# Gestão Inteligente 4.0
 
 Sistema desktop local em Python para gestao de vendas com PDV, fluxo de caixa, usuarios, estoque, clientes e fornecedores.
 

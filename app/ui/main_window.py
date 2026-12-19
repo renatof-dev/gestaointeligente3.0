@@ -100,7 +100,7 @@ try:
 except Exception:  # pragma: no cover
     QT_CHARTS_AVAILABLE = False
 
-from app.config import APP_VERSION, DEFAULT_PRODUCT_IMAGE, DEFAULT_SYSTEM_LOGO
+from app.config import APP_NAME, APP_VERSION, DEFAULT_PRODUCT_IMAGE, DEFAULT_SYSTEM_LOGO
 from app.database import Database
 from app.logger import log_error, log_info
 from app.services.auth_service import AuthUser, hash_password
@@ -460,7 +460,7 @@ class MainWindow(QMainWindow):
         self.current_user = current_user
         self.sales_service = SalesService(db)
         self.backup_service = BackupService()
-        self.setWindowTitle("Gestao Inteligente 3.0")
+        self.setWindowTitle(APP_NAME)
         if Path(DEFAULT_SYSTEM_LOGO).exists():
             self.setWindowIcon(QIcon(str(DEFAULT_SYSTEM_LOGO)))
         screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
@@ -5146,11 +5146,14 @@ class CashFlowEntryDialog(QDialog):
 
 
 class SettingsPage(BasePage):
+    update_check_finished = Signal(object, object)
+
     def __init__(self, db: Database, on_saved: Callable[[], None] | None = None) -> None:
         super().__init__()
         self.setObjectName("ManagementPage")
         self.db = db
         self.on_saved = on_saved
+        self.update_check_finished.connect(self._on_manual_update_result)
         self._build()
         self.load_all()
 
@@ -5452,17 +5455,22 @@ class SettingsPage(BasePage):
         self.update_status_lbl.setText("Verificando atualizações...")
 
         def work() -> None:
+            info = None
+            error = None
             try:
-                info = check_for_update()
+                info = check_for_update(raise_errors=True)
             except Exception as exc:
-                info = None
                 log_error("Falha ao verificar atualizacoes", exc)
-            QTimer.singleShot(0, lambda: self._on_manual_update_result(info))
+                error = str(exc) or exc.__class__.__name__
+            self.update_check_finished.emit(info, error)
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _on_manual_update_result(self, info) -> None:
+    def _on_manual_update_result(self, info, error: str | None = None) -> None:
         self.btn_check_update.setEnabled(True)
+        if error:
+            self.update_status_lbl.setText(f"Não foi possível verificar agora: {error}")
+            return
         if info is None:
             self.update_status_lbl.setText(f"Você já está na versão mais recente (v{APP_VERSION}). ✅")
             return

@@ -1,10 +1,10 @@
-; Pacote de atualização - Gestão Inteligente 3.0
+; Pacote de atualização - Gestão Inteligente 4.0
 ; Mesmo AppId do instalador original: atualiza os arquivos em cima da instalação existente.
 ; Os dados (banco, backups) ficam em %LOCALAPPDATA%\GestaoInteligente e não são tocados.
-#define AppName "Gestão Inteligente 3.0"
+#define AppName "Gestão Inteligente 4.0"
 #define AppVersion "4.0.0"
 #define AppExe "GestaoInteligente.exe"
-#define UpdateName "Atualização - Gestão Inteligente 3.0"
+#define UpdateName "Atualização - Gestão Inteligente 4.0"
 
 [Setup]
 AppId={{7B1F6C52-3A7E-4C4D-9B58-2E5A9D0C3F31}
@@ -12,7 +12,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#UpdateName} {#AppVersion}
 AppPublisher=Gestão Inteligente
-DefaultDirName={autopf}\Gestao Inteligente 3.0
+DefaultDirName={autopf}\Gestao Inteligente 4.0
 UsePreviousAppDir=yes
 DisableDirPage=yes
 DisableProgramGroupPage=yes

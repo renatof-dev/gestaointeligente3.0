@@ -4,7 +4,7 @@ from __future__ import annotations
 from unittest import mock
 
 from app.config import APP_VERSION
-from app.services.update_service import _parse_version, check_for_update
+from app.services.update_service import UpdateCheckError, _parse_version, check_for_update
 
 
 def test_parse_version():
@@ -46,6 +46,16 @@ def test_nao_oferece_quando_ja_esta_na_mais_recente():
 def test_tolera_falta_de_internet():
     with mock.patch("app.services.update_service.requests.get", side_effect=Exception("sem net")):
         assert check_for_update() is None
+
+
+def test_falta_de_internet_pode_ser_reportada():
+    with mock.patch("app.services.update_service.requests.get", side_effect=Exception("sem net")):
+        try:
+            check_for_update(raise_errors=True)
+        except UpdateCheckError:
+            pass
+        else:
+            raise AssertionError("Deveria informar falha de conexão")
 
 
 def test_tolera_resposta_invalida():

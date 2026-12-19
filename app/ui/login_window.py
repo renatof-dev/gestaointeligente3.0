@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.config import APP_VERSION, DEFAULT_SYSTEM_LOGO
+from app.config import APP_NAME, APP_VERSION, DEFAULT_SYSTEM_LOGO
 from app.services.auth_service import AuthService, AuthUser
 
 
@@ -27,7 +27,7 @@ class LoginWindow(QWidget):
     def __init__(self, auth_service: AuthService) -> None:
         super().__init__()
         self.auth_service = auth_service
-        self.setWindowTitle(f"Login - Gestão Inteligente 3.0 (v{APP_VERSION})")
+        self.setWindowTitle(f"Login - {APP_NAME} (v{APP_VERSION})")
         if Path(DEFAULT_SYSTEM_LOGO).exists():
             self.setWindowIcon(QIcon(str(DEFAULT_SYSTEM_LOGO)))
         screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
@@ -150,7 +150,7 @@ class LoginWindow(QWidget):
         logo_wrap_layout.addWidget(logo)
         left_layout.addWidget(logo_wrap, 0, Qt.AlignmentFlag.AlignCenter)
 
-        lbl_title = QLabel("Gestão Inteligente 3.0")
+        lbl_title = QLabel(APP_NAME)
         lbl_title.setObjectName("ShowcaseTitle")
         lbl_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         left_layout.addWidget(lbl_title)

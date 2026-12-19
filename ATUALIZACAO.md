@@ -2,7 +2,7 @@
 
 Guia passo a passo para lançar atualizações do sistema. Siga na ordem.
 
-> **Exemplo:** vamos supor que você está lançando a versão **3.0.4** (a atual é 3.0.3).
+> **Exemplo:** vamos supor que você está lançando a versão **4.0.1** (a atual é 4.0.0).
 
 ---
 
@@ -10,24 +10,24 @@ Guia passo a passo para lançar atualizações do sistema. Siga na ordem.
 
 ### 1.1 — `app/config.py`
 ```python
-APP_VERSION = "3.0.4"
+APP_VERSION = "4.0.1"
 ```
 
 ### 1.2 — `instalador/setup.iss`
 ```iss
-#define AppVersion "3.0.4"
+#define AppVersion "4.0.1"
 ...
-VersionInfoVersion=3.0.4.0
+VersionInfoVersion=4.0.1.0
 ```
 
 ### 1.3 — `instalador/atualizacao.iss`
 ```iss
-#define AppVersion "3.0.4"
+#define AppVersion "4.0.1"
 ...
-VersionInfoVersion=3.0.4.0
+VersionInfoVersion=4.0.1.0
 ```
 
-> **Importante:** o número deve ser igual nos 3 arquivos. O nome dos instaladores é gerado automaticamente a partir dessa versão (ex: `gestaointeligente3.0.4.exe`).
+> **Importante:** o número deve ser igual nos 3 arquivos. O nome dos instaladores é gerado automaticamente a partir dessa versão (ex: `gestaointeligente4.0.1.exe`).
 
 ---
 
@@ -36,7 +36,7 @@ VersionInfoVersion=3.0.4.0
 Antes de gerar o instalador, rode os testes para garantir que nada quebrou:
 
 ```powershell
-cd "c:\Users\renat\OneDrive\Área de Trabalho\Projeto Sistema\Gestão Inteligente 3.0"
+cd "c:\Users\renat\OneDrive\Área de Trabalho\Projeto Sistema\Gestão Inteligente 4.0"
 & ".venv\Scripts\python.exe" -m pytest tests/
 ```
 
@@ -55,22 +55,22 @@ Abra o **PowerShell** na pasta do projeto e rode os comandos abaixo.
 
 ### 2.1 — Gerar o executável do sistema (PyInstaller)
 ```powershell
-cd "c:\Users\renat\OneDrive\Área de Trabalho\Projeto Sistema\Gestão Inteligente 3.0\instalador\build"
-& "c:\Users\renat\OneDrive\Área de Trabalho\Projeto Sistema\Gestão Inteligente 3.0\.venv\Scripts\python.exe" -m PyInstaller --noconfirm GestaoInteligente.spec
+cd "c:\Users\renat\OneDrive\Área de Trabalho\Projeto Sistema\Gestão Inteligente 4.0\instalador\build"
+& "c:\Users\renat\OneDrive\Área de Trabalho\Projeto Sistema\Gestão Inteligente 4.0\.venv\Scripts\python.exe" -m PyInstaller --noconfirm GestaoInteligente.spec
 ```
 
 ### 2.2 — Gerar o instalador completo (para máquinas novas)
 ```powershell
-cd "c:\Users\renat\OneDrive\Área de Trabalho\Projeto Sistema\Gestão Inteligente 3.0\instalador"
+cd "c:\Users\renat\OneDrive\Área de Trabalho\Projeto Sistema\Gestão Inteligente 4.0\instalador"
 & "C:\Users\renat\AppData\Local\Programs\Inno Setup 6\ISCC.exe" setup.iss
 ```
-Gera: `gestaointeligente3.0.4.exe`
+Gera: `gestaointeligente4.0.1.exe`
 
 ### 2.3 — Gerar o pacote de atualização (para clientes existentes)
 ```powershell
 & "C:\Users\renat\AppData\Local\Programs\Inno Setup 6\ISCC.exe" atualizacao.iss
 ```
-Gera: `atualizacao_gestaointeligente3.0.4.exe`
+Gera: `atualizacao_gestaointeligente4.0.1.exe`
 
 > Os dois arquivos ficam na pasta `instalador\`.
 
@@ -79,9 +79,9 @@ Gera: `atualizacao_gestaointeligente3.0.4.exe`
 ## Passo 3 — Enviar o código para o GitHub
 
 ```powershell
-cd "c:\Users\renat\OneDrive\Área de Trabalho\Projeto Sistema\Gestão Inteligente 3.0"
+cd "c:\Users\renat\OneDrive\Área de Trabalho\Projeto Sistema\Gestão Inteligente 4.0"
 git add -A
-git commit -m "v3.0.4: descreva aqui o que mudou"
+git commit -m "v4.0.1: descreva aqui o que mudou"
 git push origin main
 ```
 
@@ -89,18 +89,18 @@ git push origin main
 
 ## Passo 4 — Criar a Release no GitHub (ativa o auto-update)
 
-1. Acesse: `https://github.com/renatof-dev/gestaointeligente3.0/releases/new`
-2. **Choose a tag:** digite `3.0.4` e clique em **Create new tag: 3.0.4**
+1. Acesse: `https://github.com/renatof-dev/gestaointeligente4.0/releases/new`
+2. **Choose a tag:** digite `4.0.1` e clique em **Create new tag: 4.0.1**
 3. **Target:** deixe `main`
-4. **Release title:** `Versão 3.0.4`
+4. **Release title:** `Versão 4.0.1`
 5. **Release notes (opcional):** descreva o que mudou, por exemplo:
    ```
-   Versão 3.0.4
+   Versão 4.0.1
 
    - Correção de ...
    - Melhoria em ...
    ```
-6. **Anexar o arquivo:** arraste **`atualizacao_gestaointeligente3.0.4.exe`** para a área de anexos
+6. **Anexar o arquivo:** arraste **`atualizacao_gestaointeligente4.0.1.exe`** para a área de anexos
    - ⚠️ Anexe o arquivo de **ATUALIZAÇÃO**, NÃO o instalador completo
 7. **Release label:** deixe em **None** (NÃO marque "Pre-release")
 8. Clique em **Publish release**
@@ -115,7 +115,7 @@ A partir do momento em que a release é publicada, **todos os clientes** com ver
 
 ## ⚠️ Regras de ouro (não esqueça)
 
-1. **A tag deve ser o número da versão** (`3.0.4`, `3.0.5`...). O sistema compara esse número para saber se há atualização.
+1. **A tag deve ser o número da versão** (`4.0.1`, `4.0.2`...). O sistema compara esse número para saber se há atualização.
 2. **Anexe o arquivo de ATUALIZAÇÃO** (`atualizacao_gestaointeligente...exe`). O sistema procura especificamente por esse nome.
 3. **NÃO marque "Pre-release"** — senão o sistema não detecta a atualização.
 4. **O número da versão deve ser igual** nos 3 arquivos do Passo 1 e na tag do GitHub.
@@ -140,7 +140,7 @@ A partir do momento em que a release é publicada, **todos os clientes** com ver
 
 ## Dica: para máquinas NOVAS
 
-Envie o arquivo **`gestaointeligente3.0.4.exe`** (instalador completo). Esse não precisa ir para o GitHub — você envia direto para o cliente novo.
+Envie o arquivo **`gestaointeligente4.0.1.exe`** (instalador completo). Esse não precisa ir para o GitHub — você envia direto para o cliente novo.
 
 ---
 
@@ -149,7 +149,7 @@ Envie o arquivo **`gestaointeligente3.0.4.exe`** (instalador completo). Esse nã
 O sistema lê as credenciais de e-mail do arquivo `.env`. Há **dois** lugares onde ele procura, nesta ordem de prioridade:
 
 1. `%LOCALAPPDATA%\GestaoInteligente\.env` → **prioridade maior** (pasta de dados do usuário)
-2. Pasta de instalação (`C:\Program Files\Gestao Inteligente 3.0\.env`) → padrão
+2. Pasta de instalação (`C:\Program Files\Gestao Inteligente 4.0\.env`) → padrão
 
 **Para trocar a senha de e-mail de um cliente** (sem recompilar/reinstalar nada):
 
